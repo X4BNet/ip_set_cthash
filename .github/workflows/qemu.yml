@@ -28,6 +28,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y coreutils iproute2 python3 sudo
       - name: Allow sudo in runner
         run: echo "root ALL=(ALL) NOPASSWD:ALL" | sudo tee -a /etc/sudoers
+      - name: Test QEMU container cleanup
+        run: python3 -m unittest discover -s ci/kernel-module-ci/tests -p test_qemu_container_cleanup.py -v
+
       - name: Log in to Docker Hub
         run: echo '${{ secrets.dockerhub_token }}' | docker login -u x4bnet --password-stdin
       - name: Run QEMU tests
