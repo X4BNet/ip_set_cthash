@@ -98,13 +98,15 @@ hash_ipport4_kadt(struct ip_set *set, const struct sk_buff *skb,
 	ipset_adtfn adtfn = set->variant->adt[adt];
 	struct hash_ipport4_elem e = { .ip = 0 };
 	struct ip_set_ext ext = IP_SET_INIT_KEXT(skb, opt, set);
+	enum ip_conntrack_info ctinfo;
+	struct nf_conn *ct = nf_ct_get(skb, &ctinfo);
+	struct nf_conntrack_tuple *ctt;
 
-	struct nf_conn *ct = (struct nf_conn *)skb_nfct(skb);
-	
-	struct nf_conntrack_tuple *ctt = NULL;
-	if(ct){
-		ctt = &ct->tuplehash[IP_CT_DIR_ORIGINAL].tuple;
-	} 
+	/* Raw-table and explicitly untracked packets have no original tuple. */
+	if (!ct || nf_ct_is_template(ct))
+		return adt == IPSET_TEST ? 0 : -EINVAL;
+
+	ctt = &ct->tuplehash[IP_CT_DIR_ORIGINAL].tuple;
 
 	if(opt->flags & IPSET_DIM_ONE_SRC){
 		e.ip = ctt->src.u3.ip;
@@ -273,12 +275,14 @@ hash_ipport6_kadt(struct ip_set *set, const struct sk_buff *skb,
 	struct ip_set_ext ext = IP_SET_INIT_KEXT(skb, opt, set);
 
 	
-	struct nf_conn *ct = (struct nf_conn *)skb_nfct(skb);
-	
-	struct nf_conntrack_tuple *ctt = NULL;
-	if(ct){
-		ctt = &ct->tuplehash[IP_CT_DIR_ORIGINAL].tuple;
-	} 
+	enum ip_conntrack_info ctinfo;
+	struct nf_conn *ct = nf_ct_get(skb, &ctinfo);
+	struct nf_conntrack_tuple *ctt;
+
+	if (!ct || nf_ct_is_template(ct))
+		return adt == IPSET_TEST ? 0 : -EINVAL;
+
+	ctt = &ct->tuplehash[IP_CT_DIR_ORIGINAL].tuple;
 
 	if(opt->flags & IPSET_DIM_ONE_SRC){
 		e.ip = ctt->src.u3;

@@ -16,4 +16,12 @@ export KMOD_CI_ENV_NAME="cthash-local"
 export KMOD_CI_REPO_ROOT="$repo_root"
 export KMOD_CI_HOST_BUILD_COMMAND="./scripts/test-install-dkms.sh"
 export KMOD_CI_SKIP_RTS=1
+if [[ -n "${X4B_IPSET_ROOT:-}" ]]; then
+  ipset_source="$(cd "$X4B_IPSET_ROOT" && pwd)"
+  [[ -f "$ipset_source/configure.ac" ]] || {
+    echo "error: X4B_IPSET_ROOT must identify the requested userspace source" >&2
+    exit 1
+  }
+  export KMOD_CI_EXTRA_DOCKER_ARGS="${KMOD_CI_EXTRA_DOCKER_ARGS:-} --volume $ipset_source:/ipset-src:ro"
+fi
 exec "$shared_root/scripts/test-qemu.sh" "$@"

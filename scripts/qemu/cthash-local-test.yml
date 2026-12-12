@@ -14,3 +14,10 @@
         modprobe ip_set_cthash_ipport
       args:
         executable: /bin/bash
+
+    - name: Stage original-tuple packet regression fixture
+      copy:
+        src: /module-src/scripts/qemu/functional.py
+        dest: /tmp/cthash-functional.py
+    - name: Verify original-tuple matching and untracked safe misses
+      command: python3 /tmp/cthash-functional.py

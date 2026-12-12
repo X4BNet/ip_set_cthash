@@ -22,11 +22,23 @@
       file:
         path: "{{ ipset_dir }}"
         state: absent
+    - name: Check for an explicit source-local ipset dependency
+      stat:
+        path: /ipset-src/configure.ac
+      delegate_to: localhost
+      register: local_ipset_source
+    - name: Stage the exact ipset dependency snapshot
+      copy:
+        src: /ipset-src/
+        dest: "{{ ipset_dir }}/"
+        mode: preserve
+      when: local_ipset_source.stat.exists
     - name: fetch maintained X4B ipset userspace
       git:
         repo: https://github.com/splitice/ipset.git
         dest: "{{ ipset_dir }}"
         version: b7f5c36dbe3c0c7a68ae44aaeaaddd4da3c7cef9
+      when: not local_ipset_source.stat.exists
     - name: build and install X4B ipset userspace
       shell: |
         set -euo pipefail

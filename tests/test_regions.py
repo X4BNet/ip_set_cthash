@@ -24,7 +24,7 @@ REGION_MACROS
 
 static void check_bucket(uint32_t key, unsigned int bits)
 {
-    uint32_t region = ahash_region(key, bits);
+    uint32_t region = ahash_region(key);
     assert(region < ahash_numof_locks(bits));
     assert(ahash_bucket_start(region, bits) <= key);
     assert(key < ahash_bucket_end(region, bits));
@@ -47,8 +47,8 @@ int main(void)
             assert(start == end);
             assert(start < last && last <= size);
             assert(last - start == size / regions);
-            assert(ahash_region(start, bits) == r);
-            assert(ahash_region(last - 1, bits) == r);
+            assert(ahash_region(start) == r);
+            assert(ahash_region(last - 1) == r);
             check_bucket(start + (last - start) / 2, bits);
             if (bits < 31) {
                 /* Both possible destinations when the hash mask grows. */
