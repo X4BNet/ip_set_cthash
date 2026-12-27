@@ -1,0 +1,3 @@
+# Intentional full-set errors from the source-local capacity regression.
+Set private_capacity_v4 is full, maxelem 17 reached
+Set private_capacity_v6 is full, maxelem 17 reached

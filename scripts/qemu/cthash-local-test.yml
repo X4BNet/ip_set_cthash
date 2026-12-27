@@ -21,3 +21,6 @@
         dest: /tmp/cthash-functional.py
     - name: Verify original-tuple matching and untracked safe misses
       command: python3 /tmp/cthash-functional.py
+
+    - name: Verify strict set-wide capacity and recovery across lock regions
+      command: python3 /tmp/ip-set-cthash-local-build/scripts/qemu/capacity.py --type cthash:ip,port
