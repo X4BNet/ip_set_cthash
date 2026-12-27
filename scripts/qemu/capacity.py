@@ -11,6 +11,7 @@ import sys
 import uuid
 sys.path.insert(0, '/usr/local/lib/x4b-module-ci')
 from ipset_netlink import IPSet, u32, HASHSIZE, MAXELEM, DATA, attributes
+from ipset_options import create_options
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--type', choices=['hash:net24', 'cthash:ip,port'], required=True)
@@ -42,7 +43,15 @@ try:
         name = 'private_capacity_v' + str(family)
         channel.create(name, args.type, family,
                        revision=7 if args.type == 'hash:net24' else 5,
-                       options=u32(HASHSIZE, 8192) + u32(MAXELEM, 17) + u32(17, 0))
+                       options=create_options(args.type))
+        if args.type == 'cthash:ip,port':
+            try:
+                channel.create('private_bad_init' + str(family), args.type, family,
+                               revision=5, options=create_options(args.type) + u32(17, 0))
+            except OSError as error:
+                assert error.errno == 4097, error
+            else:
+                raise AssertionError('cthash must reject its unsupported initval attribute')
         members = [entry(family, index) for index in range(17)]
         for member in members:
             channel.add(name, **member)
