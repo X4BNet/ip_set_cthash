@@ -86,6 +86,7 @@ struct htable {
 	atomic_t uref;		/* References for dumping and gc */
 	u8 htable_bits;		/* size of hash table == 2^htable_bits */
 	u32 maxelem;		/* Maxelem per region */
+	atomic64_t remaining;	/* Capacity of this table, across all regions */
 	struct list_head ad;	/* Resize add|del backlist */
 	struct ip_set_region *hregion;	/* Region locks and ext sizes */
 	struct hbucket __rcu *bucket[]; /* hashtable buckets */
@@ -316,8 +317,6 @@ struct htype {
 	struct net_prefixes __rcu *rnets[IPSET_NET_COUNT]; /* cidr prefixes */
 	struct htable_gc gc;	/* gc workqueue */
 	u32 maxelem;		/* max elements in the hash */
-	atomic64_t remaining;	/* free slots across all lock regions */
-	bool replaying;		/* replaying resize backlog (no accounting) */
 	u32 initval;		/* random jhash init value */
 #ifdef IP_SET_HASH_WITH_MARKMASK
 	u32 markmask;		/* markmask value for mark mask to store */
@@ -533,10 +532,11 @@ mtype_flush(struct ip_set *set)
 			kfree_rcu(n, rcu);
 		}
 		t->hregion[r].ext_size = 0;
+		/* Other regions may already admit packets while we flush. */
+		atomic64_add(t->hregion[r].elements, &t->remaining);
 		t->hregion[r].elements = 0;
 		spin_unlock_bh(&t->hregion[r].lock);
 	}
-	atomic64_set(&h->remaining, h->maxelem);
 #ifdef IP_SET_HASH_WITH_NETS
 	for (i = 0; i < IPSET_NET_COUNT; i++) {
 		u8 j;
@@ -646,8 +646,7 @@ mtype_gc_do(struct ip_set *set, struct htype *h, struct htable *t, u32 r)
 			smp_mb__after_atomic();
 			mtype_del_cidr_all(set, h, data);
 			t->hregion[r].elements--;
-			if (!h->replaying)
-				atomic64_inc(&h->remaining);
+			atomic64_inc(&t->remaining);
 			ip_set_ext_destroy(set, data);
 			d++;
 		}
@@ -800,6 +799,7 @@ retry:
 		goto out;
 	}
 	t->htable_bits = htable_bits;
+	atomic64_set(&t->remaining, h->maxelem);
 	t->maxelem = DIV_ROUND_UP_ULL(h->maxelem,
 				  ahash_numof_locks(htable_bits));
 	INIT_LIST_HEAD(&t->ad);
@@ -840,6 +840,14 @@ retry:
 				data = tmp;
 				mtype_data_reset_flags(data, &flags);
 #endif
+				/* Concurrent old-table updates can make the copy
+				 * contain more entries than a single live snapshot.
+				 * Never publish such a table; leave orig in place.
+				 */
+				if (atomic64_dec_if_positive(&t->remaining) < 0) {
+					ret = -IPSET_ERR_HASH_FULL;
+					goto cleanup;
+				}
 				key = HKEY(data, h->initval, htable_bits);
 				m = __ipset_dereference(hbucket(t, key));
 				nr = ahash_region(key);
@@ -905,11 +913,11 @@ retry:
 	 * Kernel-side add cannot trigger a resize and userspace actions
 	 * are serialized by the mutex.
 	 */
-	/* Replaying the backlog re-applies operations already accounted against
-	 * the old table. Skip the shared capacity counter so migrated entries
-	 * are not charged twice.
+	/* Old and new tables own independent capacity budgets. Backlog
+	 * operations use normal admission/deletion against the new table, just
+	 * like concurrent packet writers. This also charges ADD operations
+	 * which failed with EAGAIN on the old table.
 	 */
-	h->replaying = true;
 	list_for_each_safe(l, lt, &orig->ad) {
 		x = list_entry(l, struct mtype_resize_ad, list);
 		if (x->ad == IPSET_ADD) {
@@ -920,7 +928,6 @@ retry:
 		list_del(l);
 		kfree(l);
 	}
-	h->replaying = false;
 	/* If there's nobody else using the table, destroy it */
 	if (atomic_dec_and_test(&orig->uref)) {
 		pr_debug("Table destroy by resize %p\n", orig);
@@ -1036,7 +1043,7 @@ mtype_add(struct ip_set *set, void *value, const struct ip_set_ext *ext,
 	if (!n) {
 		if (forceadd || elements >= maxelem)
 			goto set_full;
-		if (!h->replaying && atomic64_dec_if_positive(&h->remaining) < 0)
+		if (atomic64_dec_if_positive(&t->remaining) < 0)
 			goto set_full;
 		reserved = true;
 		old = NULL;
@@ -1086,8 +1093,7 @@ mtype_add(struct ip_set *set, void *value, const struct ip_set_ext *ext,
 			ip_set_ext_destroy(set, data);
 			t->hregion[r].elements--;
 		} else {
-			if (!h->replaying &&
-			    atomic64_dec_if_positive(&h->remaining) < 0)
+			if (atomic64_dec_if_positive(&t->remaining) < 0)
 				goto set_full;
 			reserved = true;
 		}
@@ -1095,7 +1101,7 @@ mtype_add(struct ip_set *set, void *value, const struct ip_set_ext *ext,
 	}
 	if (elements >= maxelem)
 		goto set_full;
-	if (!h->replaying && atomic64_dec_if_positive(&h->remaining) < 0)
+	if (atomic64_dec_if_positive(&t->remaining) < 0)
 		goto set_full;
 	reserved = true;
 	/* Create a new slot */
@@ -1111,7 +1117,7 @@ mtype_add(struct ip_set *set, void *value, const struct ip_set_ext *ext,
 			mtype_data_next(&h->next, d);
 			ret = -EAGAIN;
 			reserved = false;
-			atomic64_inc(&h->remaining);
+			atomic64_inc(&t->remaining);
 			goto resize;
 		}
 		old = n;
@@ -1190,7 +1196,7 @@ set_full:
 	ret = -IPSET_ERR_HASH_FULL;
 unlock:
 	if (reserved)
-		atomic64_inc(&h->remaining);
+		atomic64_inc(&t->remaining);
 	spin_unlock_bh(&t->hregion[r].lock);
 out:
 	if (atomic_dec_and_test(&t->uref) && t->resizing) {
@@ -1249,8 +1255,7 @@ mtype_del(struct ip_set *set, void *value, const struct ip_set_ext *ext,
 		if (i + 1 == pos)
 			smp_store_release(&n->pos, --pos);
 		t->hregion[r].elements--;
-		if (!h->replaying)
-			atomic64_inc(&h->remaining);
+		atomic64_inc(&t->remaining);
 		mtype_del_cidr_all(set, h, d);
 		ip_set_ext_destroy(set, data);
 
@@ -1818,7 +1823,7 @@ IPSET_TOKEN(HTYPE, _create)(struct net *net, struct ip_set *set,
 	for (i = 0; i < ahash_numof_locks(hbits); i++)
 		spin_lock_init(&t->hregion[i].lock);
 	h->maxelem = maxelem;
-	atomic64_set(&h->remaining, maxelem);
+	atomic64_set(&t->remaining, maxelem);
 #if defined(IP_SET_HASH_WITH_NETMASK) || defined(IP_SET_HASH_WITH_BITMASK)
 	h->bitmask = bitmask;
 	h->netmask = netmask;

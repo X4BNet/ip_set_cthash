@@ -13,7 +13,7 @@ parser.add_argument('--source', type=Path, default=Path(__file__).resolve().pare
 args = parser.parse_args()
 text = args.source.read_text()
 counter = re.findall(r'\b(atomic(?:64)?_t)\s+remaining;', text)[-1]
-reserve = re.findall(r'\b(atomic(?:64)?_dec_if_positive)\(&h->remaining\)', text)[-1]
+reserve = re.findall(r'\b(atomic(?:64)?_dec_if_positive)\(&[ht]->remaining\)', text)[-1]
 ceilings = re.findall(r't->maxelem\s*=\s*(DIV_ROUND_UP(?:_ULL)?\([^;]+\));', text)[-2:]
 assert len(ceilings) == 2
 functions = []
