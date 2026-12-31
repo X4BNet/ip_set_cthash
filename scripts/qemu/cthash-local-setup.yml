@@ -61,6 +61,20 @@
         {{ ansible_user }}@{{ inventory_hostname }}
         "sudo mkdir -p {{ module_dir }} && sudo tar -xf - -C {{ module_dir }}"
       delegate_to: localhost
+    - name: Read the exact controller source revision before guest compilation
+      set_fact:
+        x4b_build_source_revision: '{{ lookup(''pipe'', ''git -c safe.directory=/module-src -C /module-src rev-parse --verify HEAD'') | trim }}'
+    - name: Require a complete source revision for the guest build
+      assert:
+        that:
+        - x4b_build_source_revision is match('^[0-9a-f]{40}$')
+    - name: Preserve the selected revision in the guest and DKMS source copy
+      copy:
+        dest: '{{ module_dir }}/src/.module-version'
+        content: '{{ x4b_build_source_revision }}
+
+          '
+        mode: '0644'
     - name: build and install module against running kernel
       shell: |
         set -euo pipefail

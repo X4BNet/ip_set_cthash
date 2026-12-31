@@ -13,7 +13,9 @@ CC = gcc
 # https://www.kernel.org/doc/Documentation/kbuild/modules.txt
 # https://www.kernel.org/doc/Documentation/kbuild/makefiles.txt
 obj-m = ip_set_cthash_ipport.o
-ccflags-y = @KOPTS@
+X4B_SOURCE_DIR := $(if $(src),$(abspath $(src)),$(CURDIR))
+X4B_GIT_COMMIT := $(shell "$(X4B_SOURCE_DIR)/version.sh")
+ccflags-y = @KOPTS@ -DX4B_GIT_COMMIT='"$(X4B_GIT_COMMIT)"'
 
 all: ip_set_cthash_ipport.ko
 

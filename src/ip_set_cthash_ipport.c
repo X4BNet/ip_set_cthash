@@ -29,6 +29,11 @@
 /*				4    Forceadd support added */
 #define IPSET_TYPE_REV_MAX	5 /* skbinfo support added */
 
+#ifndef X4B_GIT_COMMIT
+#define X4B_GIT_COMMIT "unknown"
+#endif
+
+MODULE_VERSION(X4B_GIT_COMMIT);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Mathew Heard <mheard@x4b.net>");
 MODULE_AUTHOR("Jozsef Kadlecsik <kadlec@netfilter.org>");
