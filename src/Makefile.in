@@ -19,7 +19,7 @@ ccflags-y = @KOPTS@ -DX4B_GIT_COMMIT='"$(X4B_GIT_COMMIT)"'
 
 all: ip_set_cthash_ipport.ko
 
-ip_set_cthash_ipport.ko: ip_set_cthash_ipport.c Makefile
+ip_set_cthash_ipport.ko: ip_set_cthash_ipport.c Makefile FORCE
 	@echo Compiling for kernel $(KVERSION)
 	make -C $(KDIR) M=$(CURDIR) modules CONFIG_DEBUG_INFO=y
 	@touch $@
@@ -67,3 +67,7 @@ reload: unload load
 ChangeLog:
 	gitlog-to-changelog > ChangeLog
 .PHONY: ChangeLog
+
+# Let Kbuild check command and revision changes on incremental builds.
+.PHONY: FORCE
+FORCE:

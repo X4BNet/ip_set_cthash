@@ -1,0 +1,13 @@
+name: Build source identity
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test incremental Kbuild delegation
+        run: python3 -B scripts/test-incremental-module.py -v
