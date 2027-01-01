@@ -3,6 +3,7 @@
   vars:
     module_dir: /tmp/ip-set-cthash-local-build
     ipset_dir: /tmp/x4b-ipset-build
+    x4b_ipset_source_dir: /ipset-src
   tasks:
     - name: install build and test dependencies
       apt:
@@ -24,15 +25,49 @@
         state: absent
     - name: Check for an explicit source-local ipset dependency
       stat:
-        path: /ipset-src/configure.ac
+        path: "{{ x4b_ipset_source_dir }}/configure.ac"
       delegate_to: localhost
       register: local_ipset_source
     - name: Stage the exact ipset dependency snapshot
-      copy:
-        src: /ipset-src/
-        dest: "{{ ipset_dir }}/"
-        mode: preserve
       when: local_ipset_source.stat.exists
+      block:
+        - name: Allocate an owned controller source archive
+          tempfile:
+            state: file
+            path: /tmp
+            prefix: cthash-ipset-source-
+            suffix: .tar
+          delegate_to: localhost
+          register: cthash_ipset_archive
+        - name: Archive the exact local ipset dependency
+          command:
+            argv:
+              - tar
+              - -C
+              - "{{ x4b_ipset_source_dir }}"
+              - -cf
+              - "{{ cthash_ipset_archive.path }}"
+              - .
+          delegate_to: localhost
+          changed_when: false
+        - name: Create the isolated guest dependency directory
+          file:
+            path: "{{ ipset_dir }}"
+            state: directory
+            mode: '0755'
+        - name: Transfer and extract the dependency as one archive
+          unarchive:
+            src: "{{ cthash_ipset_archive.path }}"
+            dest: "{{ ipset_dir }}"
+            owner: root
+            group: root
+      always:
+        - name: Remove the owned controller source archive
+          file:
+            path: "{{ cthash_ipset_archive.path }}"
+            state: absent
+          delegate_to: localhost
+          when: cthash_ipset_archive.path is defined
     - name: fetch maintained X4B ipset userspace
       git:
         repo: https://github.com/splitice/ipset.git
@@ -56,7 +91,7 @@
         state: absent
     - name: copy module source to guest
       shell: >
-        tar -C /module-src -cf - src scripts/qemu |
+        tar -C /module-src -cf - src scripts/qemu tests |
         sshpass -p '{{ ansible_ssh_pass }}' ssh -o StrictHostKeyChecking=no
         {{ ansible_user }}@{{ inventory_hostname }}
         "sudo mkdir -p {{ module_dir }} && sudo tar -xf - -C {{ module_dir }}"
