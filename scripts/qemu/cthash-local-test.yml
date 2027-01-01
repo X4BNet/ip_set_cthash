@@ -1,6 +1,12 @@
 - hosts: filtering
   become: yes
   tasks:
+    - name: Stage bounded set-reference lifetime regression
+      copy:
+        src: /module-src/scripts/qemu/module-lifetime.py
+        dest: /tmp/cthash-module-lifetime.py
+        mode: '0755'
+
     - name: exercise cthash set lifecycle and module unload
       shell: |
         set -euo pipefail
@@ -10,7 +16,7 @@
         /usr/local/sbin/ipset save qemu-cthash | grep -F 'create qemu-cthash cthash:ip,port'
         /usr/local/sbin/ipset destroy qemu-cthash
         python3 /tmp/ip-set-cthash-local-build/scripts/qemu/cthash-netlink-smoke.py
-        modprobe -r ip_set_cthash_ipport
+        python3 /tmp/cthash-module-lifetime.py
         modprobe ip_set_cthash_ipport
       args:
         executable: /bin/bash
