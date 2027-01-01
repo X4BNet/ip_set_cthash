@@ -1,6 +1,9 @@
 - hosts: filtering
   become: yes
   tasks:
+    - name: Verify independent original-tuple dimension selection
+      command: python3 /tmp/ip-set-cthash-local-build/tests/test_tuple_dimensions.py
+
     - name: Stage bounded set-reference lifetime regression
       copy:
         src: /module-src/scripts/qemu/module-lifetime.py

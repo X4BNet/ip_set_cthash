@@ -113,13 +113,12 @@ hash_ipport4_kadt(struct ip_set *set, const struct sk_buff *skb,
 
 	ctt = &ct->tuplehash[IP_CT_DIR_ORIGINAL].tuple;
 
-	if(opt->flags & IPSET_DIM_ONE_SRC){
+	if(opt->flags & IPSET_DIM_ONE_SRC)
 		e.ip = ctt->src.u3.ip;
-		e.port = ctt->src.u.tcp.port;
-	}else{
+	else
 		e.ip = ctt->dst.u3.ip;
-		e.port = ctt->dst.u.tcp.port;
-	}
+	e.port = opt->flags & IPSET_DIM_TWO_SRC ?
+		ctt->src.u.tcp.port : ctt->dst.u.tcp.port;
 	e.proto = ctt->dst.protonum;
 
 	return adtfn(set, &e, &ext, &opt->ext, opt->cmdflags);
@@ -289,13 +288,12 @@ hash_ipport6_kadt(struct ip_set *set, const struct sk_buff *skb,
 
 	ctt = &ct->tuplehash[IP_CT_DIR_ORIGINAL].tuple;
 
-	if(opt->flags & IPSET_DIM_ONE_SRC){
+	if(opt->flags & IPSET_DIM_ONE_SRC)
 		e.ip = ctt->src.u3;
-		e.port = ctt->src.u.tcp.port;
-	}else{
+	else
 		e.ip = ctt->dst.u3;
-		e.port = ctt->dst.u.tcp.port;
-	}
+	e.port = opt->flags & IPSET_DIM_TWO_SRC ?
+		ctt->src.u.tcp.port : ctt->dst.u.tcp.port;
 	e.proto = ctt->dst.protonum;
 
 	return adtfn(set, &e, &ext, &opt->ext, opt->cmdflags);

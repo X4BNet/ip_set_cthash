@@ -34,6 +34,36 @@ with Lab() as lab:
             lab.ipt('-A','INPUT','-p','tcp','--syn','-m','set','--match-set',name,'src,src','-j','RETURN',family=family)
             lab.check(lab.packet(family,'tcp',flags='S'),True,f'IPv{family} TCP original tuple',family,chain='INPUT',table='filter',index=1)
             lab.check(lab.packet(family,'tcp',flags='S',sport=42001),False,f'IPv{family} TCP original tuple miss',family,chain='INPUT',table='filter',index=1)
+            # Each dimension selects its original-tuple field independently.
+            dimension_set = f'cthash_dims{family}'
+            dimension_chain = f'CTHASH_DIMS{family}'
+            destination = '192.0.2.1' if family == 4 else 'fd00:74::1'
+            sets.create(dimension_set, 'cthash:ip,port', family, revision=5)
+            lab.ipt('-t', 'mangle', '-N', dimension_chain, family=family)
+            lab.ipt('-t', 'mangle', '-A', 'PREROUTING', '-p', 'udp',
+                    '-j', dimension_chain, family=family)
+            for ip_side in ('src', 'dst'):
+                for port_side in ('src', 'dst'):
+                    dimensions = ip_side + ',' + port_side
+                    selected_address = address if ip_side == 'src' else destination
+                    selected_port = 42000 if port_side == 'src' else 34000
+                    sets.add(dimension_set, selected_address, port=selected_port)
+                    lab.ipt('-t', 'mangle', '-A', dimension_chain, '-m', 'set',
+                            '--match-set', dimension_set, dimensions, '-j', 'RETURN', family=family)
+                    lab.check(lab.packet(family), True,
+                              f'IPv{family} independent dimensions {dimensions}', family,
+                              chain=dimension_chain, table='mangle', require_ingress=True)
+                    sets.delete(dimension_set, selected_address, port=selected_port)
+                    sets.add(dimension_set, selected_address, port=selected_port + 1)
+                    lab.check(lab.packet(family), False,
+                              f'IPv{family} independent dimensions wrong port {dimensions}', family,
+                              chain=dimension_chain, table='mangle', require_ingress=True)
+                    sets.delete(dimension_set, selected_address, port=selected_port + 1)
+                    lab.ipt('-t', 'mangle', '-F', dimension_chain, family=family)
+            lab.ipt('-t', 'mangle', '-D', 'PREROUTING', '-p', 'udp',
+                    '-j', dimension_chain, family=family)
+            lab.ipt('-t', 'mangle', '-X', dimension_chain, family=family)
+            sets.destroy(dimension_set)
             lab.ipt("-t", "raw", "-A", "PREROUTING", "-p", "udp", "--sport", "42002", "-j", "CT", "--notrack", family=family)
             lab.check(lab.packet(family, sport=42002), False, f"IPv{family} explicit untracked safe miss", family, chain="INPUT", table="filter")
             # NAT and reply-direction matching still use the original tuple.
