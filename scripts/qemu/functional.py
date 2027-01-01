@@ -63,7 +63,7 @@ with Lab() as lab:
             lab.ipt('-t', 'mangle', '-D', 'PREROUTING', '-p', 'udp',
                     '-j', dimension_chain, family=family)
             lab.ipt('-t', 'mangle', '-X', dimension_chain, family=family)
-            sets.destroy(dimension_set)
+            # The shared IPSet owner destroys this set once in its final close().
             lab.ipt("-t", "raw", "-A", "PREROUTING", "-p", "udp", "--sport", "42002", "-j", "CT", "--notrack", family=family)
             lab.check(lab.packet(family, sport=42002), False, f"IPv{family} explicit untracked safe miss", family, chain="INPUT", table="filter")
             # NAT and reply-direction matching still use the original tuple.

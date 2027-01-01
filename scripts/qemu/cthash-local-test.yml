@@ -1,6 +1,11 @@
 - hosts: filtering
   become: yes
   tasks:
+    - name: Verify packet fixture uses the pinned shared ipset lifecycle API
+      command: >-
+        python3 /tmp/ip-set-cthash-local-build/tests/test_functional_api.py
+        --helper /usr/local/lib/x4b-module-ci/ipset_netlink.py
+
     - name: Verify independent original-tuple dimension selection
       command: python3 /tmp/ip-set-cthash-local-build/tests/test_tuple_dimensions.py
 
